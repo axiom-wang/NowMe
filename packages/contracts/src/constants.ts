@@ -195,6 +195,9 @@ export const WEB_EVENT_TYPES = [
   // 点数（contracts 12）：兑换、组织者给墙充值（props 只有点数，不含兑换码）
   'credits_redeem',
   'credits_sponsor',
+  // 支付宝购买点数（contracts 23）：到账、退款完成（props 只有点数与金额，不含买家信息）
+  'credits_purchase',
+  'credits_purchase_refund',
   // 组织者工具（contracts 19）：保存必答题、成员回答、一键提醒、生成墙的群像（只记数字与布尔）
   'wall_questions_save',
   'wall_answer',
@@ -299,6 +302,27 @@ export const SPONSOR_CREDITS_RANGE = { min: 1, max: 100000 } as const;
 export const SPONSOR_MEMBER_CAP_RANGE = { min: 0, max: 10000 } as const;
 /** “点数”页显示的最近流水条数。 */
 export const CREDIT_HISTORY_LIMIT = 50;
+
+// ---------------------------------------------------------------------------
+// 支付宝购买点数（contracts 23）
+// ---------------------------------------------------------------------------
+
+/** 订单多久内可以付款（支付宝 `time_expire`）。 */
+export const PAYMENT_ORDER_TTL_MS = 15 * 60 * 1000;
+/** 过期后再等多久，查询仍未付款才把订单关闭（给迟到的付款留余地）。 */
+export const PAYMENT_CLOSE_GRACE_MS = 10 * 60 * 1000;
+/** 到账后多少天内可以自己退款。 */
+export const PAYMENT_REFUND_WINDOW_MS = 7 * 24 * 3600 * 1000;
+/** 退款请求之后至少隔多久才做退款查询（支付宝建议 10 秒以上）。 */
+export const PAYMENT_REFUND_QUERY_DELAY_MS = 10 * 1000;
+/** 同一订单两次主动查询 / 重试退款之间至少隔多久。 */
+export const PAYMENT_SYNC_INTERVAL_MS = 5 * 1000;
+/** 点数页显示的最近订单数。 */
+export const PAYMENT_ORDER_LIST_LIMIT = 10;
+/** 点数包：最多几种；每包点数与金额（分）的范围。 */
+export const CREDIT_PACK_LIMITS = { maxPacks: 6, credits: { min: 1, max: 100000 }, amountFen: { min: 1, max: 500000 } } as const;
+/** 默认点数包（`NOWME_CREDIT_PACKS` 没设置时）：`点数:元`。 */
+export const DEFAULT_CREDIT_PACKS = '20:2,60:5,200:15';
 
 /** 一次托管任务的总时限。 */
 export const HOSTED_JOB_TIMEOUT_MS = 10 * 60 * 1000;

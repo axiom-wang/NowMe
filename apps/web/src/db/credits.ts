@@ -11,7 +11,7 @@ export interface Account {
   id: string;
 }
 
-export type CreditReason = 'redeem' | 'grant' | 'signup' | 'adjust' | 'sponsor_out' | 'sponsor_in' | 'sponsor_return' | 'job' | 'job_refund' | 'account_deleted';
+export type CreditReason = 'redeem' | 'grant' | 'signup' | 'adjust' | 'sponsor_out' | 'sponsor_in' | 'sponsor_return' | 'job' | 'job_refund' | 'account_deleted' | 'purchase' | 'purchase_refund' | 'purchase_refund_revert';
 
 export interface CreditEntry {
   id: string;

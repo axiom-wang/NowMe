@@ -38,3 +38,8 @@ backups/
 
 # 部署到服务器用的环境文件（含密钥）
 deploy/*.env
+
+# 支付宝 AI 付 Skill（第三方，只在本机本项目安装）与它生成的沙箱配置（含沙箱密钥）
+.claude/skills/alipay-aipay/
+/.alipay-sandbox.json
+/.alipay-sandbox.*

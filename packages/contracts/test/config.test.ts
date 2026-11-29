@@ -29,6 +29,7 @@ describe('loadConfig', () => {
       trustProxyHops: 0,
       mail: { transport: 'file', from: null },
       billing: { platform: null, prices: { generate: 10, edit: 4 }, signupCredits: 0, freeDailyCalls: 3000 },
+      payments: null,
       moderation: { blocklistFile: null, url: null, onFailure: 'allow' },
       contactEmail: null,
       dataDir: resolve(REPO_ROOT, '.data'),
@@ -213,5 +214,33 @@ describe('resolveTicketSecret', () => {
     const dataDir = tempDir();
     writeFileSync(join(dataDir, 'secret'), 'short\n');
     expect(() => resolveTicketSecret({ dataDir, ticketSecret: null })).toThrow(ConfigError);
+  });
+});
+
+describe('支付宝沙箱配置文件（contracts 23.1）', () => {
+  it('非生产环境从 NOWME_ALIPAY_SANDBOX_CONFIG 读应用与密钥；生产环境拒绝；缺字段报错且不回显内容', async () => {
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { loadAlipayKeys, loadPaymentConfig } = await import('../src/config.js');
+    const app = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const alipay = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const dir = mkdtempSync(join(tmpdir(), 'nowme-sbx-'));
+    const file = join(dir, '.alipay-sandbox.json');
+    const b64 = (key: import('node:crypto').KeyObject, type: 'pkcs1' | 'spki') => key.export({ format: 'der', type: type as 'pkcs1' }).toString('base64');
+    writeFileSync(file, JSON.stringify({ appIds: [{ appId: '9021000100000001', appPrivatePkcsKey: b64(app.privateKey, 'pkcs1'), alipayPublicKey: b64(alipay.publicKey, 'spki'), pid: '2088000000000002' }], sandboxAccounts: { partner: { userId: '2088000000000002' } } }));
+    const env = { NODE_ENV: 'development', NOWME_ALIPAY_SANDBOX_CONFIG: file };
+    expect(loadPaymentConfig(env)).toMatchObject({ appId: '9021000100000001', env: 'sandbox', sellerId: '2088000000000002', gateway: 'https://openapi-sandbox.dl.alipaydev.com/gateway.do' });
+    expect(loadAlipayKeys(env)?.privateKey.asymmetricKeyType).toBe('rsa');
+    expect(() => loadPaymentConfig({ ...env, NODE_ENV: 'production' })).toThrow(/只能在开发与测试环境使用/);
+    writeFileSync(file, JSON.stringify({ appIds: [{ appId: '9021000100000001', appPrivatePkcsKey: 'SECRET-MATERIAL' }] }));
+    expect(() => loadPaymentConfig(env)).toThrow(/缺少/);
+    try {
+      loadAlipayKeys(env);
+    } catch (error) {
+      expect((error as Error).message).not.toContain('SECRET-MATERIAL');
+    }
+    expect(() => loadPaymentConfig({ ...env, NOWME_ALIPAY_SANDBOX_CONFIG: join(dir, 'missing.json') })).toThrow(/读不了/);
   });
 });

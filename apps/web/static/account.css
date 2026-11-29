@@ -969,3 +969,50 @@
 @media (max-width: 639px) {
   .site-main p, .site-main p a { font-size: max(14px, 1em); }
 }
+
+/* ------------------------------------------------------------------ */
+/* 支付宝买点数（contracts 23） */
+
+.credit-packs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.credit-packs__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+
+.credit-packs__credits {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
+.credit-packs__credits strong {
+  font-family: var(--font-head);
+  font-size: 1.8rem;
+  letter-spacing: -0.02em;
+}
+
+.credit-packs__hint {
+  grid-column: 1;
+  font-size: var(--text-xs);
+}
+
+.credit-packs__form .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.order-status--paid,
+.order-status--refunded {
+  color: var(--ok);
+}

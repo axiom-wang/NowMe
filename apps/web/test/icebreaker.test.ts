@@ -218,7 +218,8 @@ describe('成员页上的流程', () => {
     expect(html).toContain('talk--ready');
     expect(html).toContain('正好互补');
     expect(html).toContain('用这句开聊');
-    expect(html).toContain('你已发布的页面');
+    // 说明用到了哪些资料的脚注已在 b71d709 去掉（只保留结果本身）
+    expect(html).not.toContain('用到了：');
     expect(html).toContain('换一批');
 
     const events = t.repos.events.listForPage(target.member.page.id).filter((event) => event.type === 'icebreaker_generate');
@@ -234,7 +235,7 @@ describe('成员页上的流程', () => {
     const stored = storedIcebreaker(t, viewer, target);
     expect(stored?.result.sources).toEqual({ page: false, brief: true });
     expect(lastIcebreakerPrompt(t)).toContain('<viewer_brief>');
-    expect(await memberHtml(t, wall, viewer, target)).toContain('你确认过的采访');
+    expect(await memberHtml(t, wall, viewer, target)).toContain('talk--ready');
   });
 
   it('查看者什么资料都没有：只有“可以问问”，入口文案说明原因', async () => {
@@ -246,7 +247,6 @@ describe('成员页上的流程', () => {
     expect(stored?.result.links.every((link) => link.kind === 'curious' && link.mine === '')).toBe(true);
     expect(lastIcebreakerPrompt(t)).toContain('只写 curious');
     const html = await memberHtml(t, wall, viewer, target);
-    expect(html).toContain('这次只读了 TA 公开在墙上的页面');
     expect(html).not.toContain('正好互补');
   });
 

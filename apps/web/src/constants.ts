@@ -49,6 +49,12 @@ export const RATE_RULES = {
   redeem: { max: 10, windowMs: 10 * 60 * 1000 },
   /** 同一用户导出自己的数据（contracts 14：打包全部页面文件，比较重）。 */
   accountExport: { max: 5, windowMs: 60 * 60 * 1000 },
+  /** 同一用户下单买点数（contracts 23）。 */
+  paymentOrder: { max: 20, windowMs: 10 * 60 * 1000 },
+  /** 同一用户申请退款。 */
+  paymentRefund: { max: 5, windowMs: 10 * 60 * 1000 },
+  /** 同一地址发来的支付宝异步通知：放得很宽，只挡明显的轰炸（通知来自支付宝的服务器集群）。 */
+  paymentNotify: { max: 600, windowMs: 10 * 60 * 1000 },
 } as const;
 
 /** 必答题（contracts 19.1）：每面墙最多 3 道；题目 2–30 字；每道 2–12 个选项，每个选项 1–12 字。 */

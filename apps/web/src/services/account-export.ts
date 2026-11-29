@@ -268,6 +268,8 @@ export async function buildAccountExport(deps: ExportDeps, userId: string): Prom
     blocked: repos.moderation.listBlockedBy(userId).map((row) => ({ nickname: row.nickname, since: row.blockedAt })),
     reportsFiled: queries.reportsFiled(userId).map((report) => ({ ...report, wallName: wallNames.get(report.wallId) ?? null })),
     credits: { balance: repos.credits.balanceOf(userAccount(userId)), entries: queries.creditEntries(userId) },
+    // 支付宝订单（contracts 23）：点数、金额（分）、状态与时间；本来就不存买家信息
+    paymentOrders: repos.payments.listByUser(userId, 1000).map(({ id, credits, amountFen, status, createdAt, paidAt, refundedAt }) => ({ id, credits, amountFen, status, createdAt, paidAt, refundedAt })),
     aiSettings,
   };
   files.splice(1, 0, { path: 'data.json', data: new TextEncoder().encode(`${JSON.stringify(data, null, 2)}\n`) });

@@ -83,6 +83,8 @@ export const ID_PREFIXES = {
   // 点数（contracts 12）
   creditEntry: 'cre',
   redeemCode: 'rdc',
+  // 支付宝订单（contracts 23）：同时是 out_trade_no
+  paymentOrder: 'pay',
   // 举报与处理（contracts 15）
   report: 'rpt',
   moderationAction: 'mda',
