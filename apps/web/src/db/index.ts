@@ -21,6 +21,7 @@ import { createUsersRepo } from './users.js';
 import { createWallsRepo } from './walls.js';
 import { createChatRepo } from './chat.js';
 import { createCreditsRepo } from './credits.js';
+import { createPaymentsRepo } from './payments.js';
 import { createIcebreakersRepo } from './icebreakers.js';
 import { createIntrosRepo } from './intros.js';
 import { createAsksRepo } from './asks.js';
@@ -53,6 +54,7 @@ export function createRepos(db: Database) {
     intros: createIntrosRepo(db),
     asks: createAsksRepo(db),
     credits: createCreditsRepo(db),
+    payments: createPaymentsRepo(db),
     moderation: createModerationRepo(db),
     queue: createJobQueueRepo(db),
     jobEvents: createJobEventsRepo(db),

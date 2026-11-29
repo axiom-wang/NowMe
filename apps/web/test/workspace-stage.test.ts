@@ -100,7 +100,7 @@ describe('我的页面：每个阶段一个主要按钮', () => {
     expect(html).not.toContain('id="public-link"');
   });
 
-  it('点数不够：说清楚要多少、有多少，主要按钮是“去兑换点数”，仍可先采访，其他方式展开；不出现错误码', async () => {
+  it('点数不够：说清楚要多少、有多少，主要按钮是“去补充点数”，仍可先采访，其他方式展开；不出现错误码', async () => {
     const web = (t = createPlatformTestWeb());
     const organizerId = createUser(web, 'org@example.com', '组织者');
     const { wall } = seedWall(web, organizerId, '周末黑客松');
@@ -110,7 +110,7 @@ describe('我的页面：每个阶段一个主要按钮', () => {
     expect(card).toContain('点数不够');
     expect(card).toContain('要 10 点，你现在能用 0 点');
     expect(card).toContain('请组织者给这面墙充一点额度');
-    expect(card).toMatch(/<a class="btn btn--primary btn--lg" href="\/account\/credits">去兑换点数<\/a>/);
+    expect(card).toMatch(/<a class="btn btn--primary btn--lg" href="\/account\/credits">去补充点数<\/a>/);
     expect(card).toContain('先开始采访（不收点数）');
     expect(primaries(card)).toBe(1);
     expect(html).toMatch(/<details class="card more-ways" id="more-ways" open/);

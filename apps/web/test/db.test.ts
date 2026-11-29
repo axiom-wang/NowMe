@@ -32,6 +32,7 @@ const CONTRACT_TABLES: Record<string, string[]> = {
   credit_balances: ['account_kind', 'account_id', 'balance', 'updated_at'],
   credit_entries: ['id', 'account_kind', 'account_id', 'delta', 'balance_after', 'reason', 'ref_id', 'actor_id', 'created_at'],
   redeem_codes: ['id', 'code_hash', 'credits', 'batch', 'expires_at', 'redeemed_by', 'redeemed_at', 'created_at'],
+  payment_orders: ['id', 'user_id', 'credits', 'amount_fen', 'status', 'trade_no', 'created_at', 'expires_at', 'paid_at', 'closed_at', 'refund_requested_at', 'refunded_at', 'synced_at', 'updated_at'],
   wall_sponsorships: ['wall_id', 'member_cap', 'updated_at'],
   // contracts 15（迁移 012_moderation.sql）
   reports: ['id', 'reporter_id', 'target_kind', 'wall_id', 'reported_user_id', 'page_id', 'publication_id', 'conversation_id', 'last_sequence', 'reason', 'note', 'status', 'resolved_by', 'resolved_at', 'created_at', 'updated_at'],
@@ -165,7 +166,7 @@ describe('数据库迁移', () => {
     expect(migrate(db)).toEqual([]);
     db.close();
     const again = open(file);
-    expect(again.prepare('SELECT version FROM schema_migrations').all()).toEqual([{ version: '001_init.sql' }, { version: '002_hosted.sql' }, { version: '003_skill_client.sql' }, { version: '004_user_models.sql' }, { version: '005_chat.sql' }, { version: '006_wall_covers.sql' }, { version: '007_user_avatar.sql' }, { version: '008_icebreakers.sql' }, { version: '009_credits.sql' }, { version: '010_job_queue.sql' }, { version: '011_account_deletion.sql' }, { version: '012_moderation.sql' }, { version: '013_consent.sql' }, { version: '014_deletion_evidence.sql' }, { version: '015_notify_prefs.sql' }, { version: '020_organizer_tools.sql' }, { version: '021_intros.sql' }, { version: '022_wall_asks.sql' }, { version: '023_interview_context.sql' }, { version: '024_owner_edit.sql' }, { version: '025_text_questions.sql' }]);
+    expect(again.prepare('SELECT version FROM schema_migrations').all()).toEqual([{ version: '001_init.sql' }, { version: '002_hosted.sql' }, { version: '003_skill_client.sql' }, { version: '004_user_models.sql' }, { version: '005_chat.sql' }, { version: '006_wall_covers.sql' }, { version: '007_user_avatar.sql' }, { version: '008_icebreakers.sql' }, { version: '009_credits.sql' }, { version: '010_job_queue.sql' }, { version: '011_account_deletion.sql' }, { version: '012_moderation.sql' }, { version: '013_consent.sql' }, { version: '014_deletion_evidence.sql' }, { version: '015_notify_prefs.sql' }, { version: '020_organizer_tools.sql' }, { version: '021_intros.sql' }, { version: '022_wall_asks.sql' }, { version: '023_interview_context.sql' }, { version: '024_owner_edit.sql' }, { version: '025_text_questions.sql' }, { version: '026_payments.sql' }]);
   });
 
   it('从旧数据库增量升级保留用户、页面、brief、版本、发布与历史任务', () => {
@@ -184,6 +185,29 @@ describe('数据库迁移', () => {
     expect(migrate(db)).toEqual([]);
   });
 
+  it('026 支付：重建 credit_entries 时保留流水与顺序，只追加触发器与唯一约束仍在', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nowme-mig-'));
+    dirs.push(dir);
+    for (const file of readdirSync(MIGRATIONS_DIR)) if (file < '026_') copyFileSync(join(MIGRATIONS_DIR, file), join(dir, file));
+    const db = openDatabase(':memory:', { migrationsDir: dir });
+    dbs.push(db);
+    const data = seed(db);
+    const insert = db.prepare("INSERT INTO credit_entries (id, account_kind, account_id, delta, balance_after, reason, ref_id, actor_id, created_at) VALUES (?, 'user', ?, ?, ?, ?, ?, NULL, ?)");
+    insert.run(generateId('cre'), data.user, 50, 50, 'redeem', 'rdc_x', NOW);
+    insert.run(generateId('cre'), data.user, -10, 40, 'job', 'gen_x', NOW);
+    expect(() => insert.run(generateId('cre'), data.user, 10, 50, 'purchase', 'pay_x', NOW)).toThrow();
+    const before = db.prepare('SELECT * FROM credit_entries ORDER BY rowid').all();
+    expect(migrate(db)).toEqual(['026_payments.sql']);
+    expect(db.prepare('SELECT * FROM credit_entries ORDER BY rowid').all()).toEqual(before);
+    insert.run(generateId('cre'), data.user, 10, 50, 'purchase', 'pay_x', NOW);
+    expect(() => insert.run(generateId('cre'), data.user, 10, 60, 'purchase', 'pay_x', NOW)).toThrow();
+    expect(() => insert.run(generateId('cre'), data.user, -10, 50, 'job', 'gen_x', NOW)).toThrow();
+    expect(() => db.prepare('UPDATE credit_entries SET delta = 1').run()).toThrow(/只追加/);
+    expect(() => db.prepare('DELETE FROM credit_entries').run()).toThrow(/只追加/);
+    // 订单：已到账必须有交易号与到账时间
+    expect(() => db.prepare("INSERT INTO payment_orders (id, user_id, credits, amount_fen, status, created_at, expires_at, updated_at) VALUES ('pay_x', ?, 10, 100, 'paid', ?, ?, ?)").run(data.user, NOW, NOW, NOW)).toThrow();
+  });
+
   it('025 加填空题：重建 wall_questions 时保留题目与回答（外键级联没有删掉回答）', () => {
     const dir = mkdtempSync(join(tmpdir(), 'nowme-mig-'));
     dirs.push(dir);
@@ -196,7 +220,7 @@ describe('数据库迁移', () => {
     db.prepare("INSERT INTO wall_answers (question_id, user_id, wall_id, choices_json, updated_at) VALUES (?, ?, ?, '[\"有\"]', ?)").run(question, data.user, data.wall, NOW);
     expect(() => db.prepare("INSERT INTO wall_questions (id, wall_id, position, prompt, kind, options_json, created_at, updated_at) VALUES (?, ?, 1, '一句话', 'text', '[]', ?, ?)").run(generateId('wqn'), data.wall, NOW, NOW)).toThrow();
     const before = [db.prepare('SELECT * FROM wall_questions').all(), db.prepare('SELECT * FROM wall_answers').all()];
-    expect(migrate(db)).toEqual(['025_text_questions.sql']);
+    expect(migrate(db)[0]).toBe('025_text_questions.sql');
     expect([db.prepare('SELECT * FROM wall_questions').all(), db.prepare('SELECT * FROM wall_answers').all()]).toEqual(before);
     db.prepare("INSERT INTO wall_questions (id, wall_id, position, prompt, kind, options_json, created_at, updated_at) VALUES (?, ?, 1, '一句话', 'text', '[]', ?, ?)").run(generateId('wqn'), data.wall, NOW, NOW);
     // 外键与级联照旧

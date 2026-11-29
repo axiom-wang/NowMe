@@ -34,7 +34,7 @@ export interface AdminCredits {
 const CREDITS_ERROR_TEXT: Record<NonNullable<AdminCredits['error']>, string> = {
   'bad-amount': '充入的点数要填 0 到 100000 的整数。',
   'bad-cap': '每位成员上限要填 0 到 10000 的整数（0 表示不限）。',
-  insufficient: '你的点数不够这次充入。先去“点数”页用兑换码补充。',
+  insufficient: '你的点数不够这次充入。先去“点数”页补充（购买或用兑换码）。',
 };
 
 const NOTICE_TEXT: Record<AdminNotice, string> = {
@@ -238,7 +238,7 @@ export const AdminView: FC<AdminViewProps> = ({ model, csrf, notice, closeError,
                 </button>
               </form>
               <p class="muted">
-                这里只显示总数，看不到每位成员用了多少。关闭这面墙时，没用完的额度会退回你的点数。 <a href="/account/credits">我的点数</a>
+                这里只显示总数，看不到每位成员用了多少。关闭这面墙时，没用完的额度会退回你的点数。个人点数不够时，可以先 <a href="/account/credits">补充我的点数</a> 再充给墙。
               </p>
             </section>
           ) : null}

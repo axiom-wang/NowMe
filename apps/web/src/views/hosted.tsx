@@ -55,7 +55,7 @@ export const JOB_START_ERROR_TEXT: Record<JobStartError, string> = {
   'no-revision': '这一版不能修改（可能没做成或已删除）。',
   'bad-block': '选的那一块不在这一版里。',
   'bad-request': `修改要求要写 ${EDIT_REQUEST_LIMITS.min}–${EDIT_REQUEST_LIMITS.max} 个字。`,
-  credits: '点数不够，这次没有开始。可以用兑换码补充点数、请组织者给这面墙充额度，或在 AI 设置里填自己的模型 Key（不消耗点数）。',
+  credits: '点数不够，这次没有开始。可以去点数页补充点数（购买或用兑换码）、请组织者给这面墙充额度，或在 AI 设置里填自己的模型 Key（不消耗点数）。',
 };
 
 /** 价目的一句话：生成一版 N 点、修改一次 M 点；都为 0 时说明不收。 */
@@ -473,7 +473,7 @@ const CreateRouteNotice: FC<{ model: CreateViewModel; route: CreationRoute }> = 
     const gap = creditGap(model.overview.ai, 'generate');
     return (
       <Notice tone="warning">
-        采访不收点数；用 NOWMe 的 AI 生成一版页面要 {gap.price} 点，你现在能用 {gap.available} 点。可以先采访，生成前<a href="/account/credits">用兑换码补充点数</a>，或者请组织者给这面墙充一点额度。
+        采访不收点数；用 NOWMe 的 AI 生成一版页面要 {gap.price} 点，你现在能用 {gap.available} 点。可以先采访，生成前<a href="/account/credits">补充点数</a>，或者请组织者给这面墙充一点额度。
       </Notice>
     );
   }
@@ -497,7 +497,7 @@ const ConfirmedPanel: FC<{ model: CreateViewModel; route: CreationRoute }> = ({ 
       {canRun && !model.demo ? <ModelNotice overview={model.overview} /> : null}
       {canRun ? null : route === 'credits' ? (
         <Notice tone="warning">
-          点数不够：生成一版要 {creditGap(model.overview.ai, 'generate').price} 点，你现在能用 {creditGap(model.overview.ai, 'generate').available} 点。可以用兑换码补充点数，或者请组织者给这面墙充一点额度；也可以在“我的页面”的“更多方式”里改用自己的模型 Key。
+          点数不够：生成一版要 {creditGap(model.overview.ai, 'generate').price} 点，你现在能用 {creditGap(model.overview.ai, 'generate').available} 点。可以去点数页补充（购买或兑换码），或者请组织者给这面墙充一点额度；也可以在“我的页面”的“更多方式”里改用自己的模型 Key。
         </Notice>
       ) : (
         <Notice tone="warning">这里暂时没有可以直接用的 AI。在 AI 设置里填自己的模型 Key 后就能生成；也可以在“我的页面”的“更多方式”里用你自己电脑上的 AI 助手。</Notice>
@@ -506,7 +506,7 @@ const ConfirmedPanel: FC<{ model: CreateViewModel; route: CreationRoute }> = ({ 
         {model.overview.activeJob ? null : canRun ? (
           <PostButton action={`${base(model.wall)}/generate`} csrf={model.csrf} label="生成页面" variant="primary" />
         ) : route === 'credits' ? (
-          <a class="btn btn--primary" href="/account/credits">去兑换点数</a>
+          <a class="btn btn--primary" href="/account/credits">去补充点数</a>
         ) : (
           <a class="btn btn--primary" href="/account/ai">填写自己的模型 Key</a>
         )}

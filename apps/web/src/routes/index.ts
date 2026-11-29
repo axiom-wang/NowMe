@@ -15,6 +15,7 @@
  * | public.tsx | T3.2 | `/s/:publicToken` |
  * | skill.tsx | T3.6 | Skill 分发：`/skill`、`/skill/install.md`、`/skill/manifest.json`、`/skill/<归档>` |
  * | credits.tsx | contracts 12 | 点数：`/account/credits`、兑换码、组织者给墙充额度 |
+ * | payments.tsx | contracts 23 | 支付宝买点数：下单、订单页、退款、`/pay/alipay/notify` |
  * | moderation.tsx | contracts 15 | 举报、拉黑、组织者处理举报 |
  * | account.tsx | contracts 14 | 注销账号与导出数据：`/account/export`、`/account/delete*` |
  * | text-edit.tsx | contracts 22 | 直接改文字：`/w/:wallId/me/text` |
@@ -27,6 +28,7 @@ import { registerAdminRoutes } from './admin.js';
 import { registerAgentApiRoutes } from './agent-api.js';
 import { registerAuthRoutes } from './auth.js';
 import { registerCreditsRoutes } from './credits.js';
+import { registerPaymentRoutes } from './payments.js';
 import { registerHomeRoutes } from './home.js';
 import { registerLegalRoutes } from './legal.js';
 import { registerMessageRoutes } from './messages.js';
@@ -54,6 +56,7 @@ export function registerRoutes(app: AppHono, deps: AppDeps): void {
   registerHostedRoutes(app, deps);
   registerAiSettingsRoutes(app, deps);
   registerCreditsRoutes(app, deps);
+  registerPaymentRoutes(app, deps);
   registerAccountRoutes(app, deps);
   registerOrganizerToolRoutes(app, deps);
   registerWallRoutes(app, deps);

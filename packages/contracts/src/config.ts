@@ -1,7 +1,7 @@
 /**
  * 运行配置（contracts 0、0.1、4.3、4.4）。所有环境变量见仓库根 `.env.example`。
  */
-import { randomBytes } from 'node:crypto';
+import { createPrivateKey, createPublicKey, randomBytes, type KeyObject } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -20,6 +20,8 @@ import {
   DEFAULT_HOSTED_DAILY_ATTEMPTS,
   DEFAULT_HOSTED_MAX_TURNS,
   DEFAULT_INTERVIEW_DAILY_CALLS,
+  CREDIT_PACK_LIMITS,
+  DEFAULT_CREDIT_PACKS,
   HOSTED_DAILY_RANGE,
   HOSTED_MAX_TURNS_RANGE,
   SESSION_COOKIE_NAME,
@@ -68,6 +70,8 @@ export interface NowmeConfig {
   mail: MailConfig;
   /** 点数与平台 AI（contracts 12）。不含平台模型的 API key 本身。 */
   billing: BillingConfig;
+  /** 支付宝购买点数（contracts 23）；没有设置 `NOWME_ALIPAY_APP_ID` 时为 null。不含两把密钥。 */
+  payments: PaymentConfig | null;
   /** 内容安全检查的可选部分（contracts 16.1）。不含审核接口的密钥。 */
   moderation: ModerationConfig;
   /** 运营方联系邮箱（`NOWME_CONTACT_EMAIL`，可选），显示在用户协议与隐私政策里；没配置为 null。 */
@@ -343,6 +347,156 @@ export const DEFAULT_PRICE_EDIT = 4;
 export const DEFAULT_PLATFORM_FREE_DAILY_CALLS = 3000;
 export const PLATFORM_FREE_DAILY_CALLS_RANGE = { min: 1, max: 1000000 } as const;
 
+/** 一种点数包：多少点、多少钱（分）。 */
+export interface CreditPack {
+  credits: number;
+  amountFen: number;
+}
+
+/** 支付宝购买点数（contracts 23.1）。两把密钥由 `loadAlipayKeys` 从环境变量单独读取，不在这里。 */
+export interface PaymentConfig {
+  appId: string;
+  env: 'sandbox' | 'production';
+  /** 网关地址（由 env 决定，不接受自定义）。 */
+  gateway: string;
+  /** 卖家支付宝用户号（可选）；设置后异步通知的 seller_id 必须一致。 */
+  sellerId: string | null;
+  packs: CreditPack[];
+}
+
+export const ALIPAY_GATEWAYS = {
+  production: 'https://openapi.alipay.com/gateway.do',
+  sandbox: 'https://openapi-sandbox.dl.alipaydev.com/gateway.do',
+} as const;
+
+/** 把“元”的写法（`5`、`5.9`、`5.90`）换成分；不合法时返回 null。 */
+export function yuanToFen(raw: string): number | null {
+  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(raw.trim());
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+/** 分 → `12.30` 形式的元（支付宝金额参数的格式）。 */
+export function fenToYuan(fen: number): string {
+  return `${Math.floor(fen / 100)}.${String(fen % 100).padStart(2, '0')}`;
+}
+
+/** 解析 `NOWME_CREDIT_PACKS`：`点数:元,点数:元`。 */
+export function parseCreditPacks(raw: string): CreditPack[] {
+  const parts = raw.split(',').map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0 || parts.length > CREDIT_PACK_LIMITS.maxPacks) throw new ConfigError(`NOWME_CREDIT_PACKS 应有 1–${CREDIT_PACK_LIMITS.maxPacks} 种点数包`);
+  return parts.map((part) => {
+    const [creditsRaw, yuanRaw, extra] = part.split(':');
+    const credits = /^\d{1,6}$/.test(creditsRaw?.trim() ?? '') ? Number(creditsRaw) : NaN;
+    const amountFen = yuanRaw === undefined ? null : yuanToFen(yuanRaw);
+    if (
+      extra !== undefined ||
+      !Number.isInteger(credits) ||
+      credits < CREDIT_PACK_LIMITS.credits.min ||
+      credits > CREDIT_PACK_LIMITS.credits.max ||
+      amountFen === null ||
+      amountFen < CREDIT_PACK_LIMITS.amountFen.min ||
+      amountFen > CREDIT_PACK_LIMITS.amountFen.max
+    ) {
+      throw new ConfigError(`NOWME_CREDIT_PACKS 里的“${part}”不对：应为 点数:元，例如 60:5 或 20:1.9`);
+    }
+    return { credits, amountFen };
+  });
+}
+
+/**
+ * 支付宝 AI 付 Skill 生成的沙箱配置（项目根 `.alipay-sandbox.json`，contracts 23.1）。只在非生产环境用：
+ * `NOWME_ALIPAY_SANDBOX_CONFIG` 指向它（相对路径按仓库根解析，不依赖启动目录）。读不了时抛 ConfigError（不回显内容）。
+ */
+interface SandboxFile {
+  appId: string;
+  sellerId: string | null;
+  appPrivatePkcsKey: string;
+  alipayPublicKey: string;
+}
+
+function readSandboxFile(env: Env): SandboxFile | null {
+  const raw = nonEmpty(env.NOWME_ALIPAY_SANDBOX_CONFIG);
+  if (raw === undefined) return null;
+  if (env.NODE_ENV === 'production') throw new ConfigError('NOWME_ALIPAY_SANDBOX_CONFIG 只能在开发与测试环境使用；生产环境请用 NOWME_ALIPAY_APP_ID 与两把密钥的环境变量');
+  const file = isAbsolute(raw) ? raw : resolve(REPO_ROOT, raw);
+  let data: { appIds?: { appId?: unknown; appPrivatePkcsKey?: unknown; alipayPublicKey?: unknown; pid?: unknown }[]; sandboxAccounts?: { partner?: { userId?: unknown } } };
+  try {
+    data = JSON.parse(readFileSync(file, 'utf8')) as typeof data;
+  } catch {
+    throw new ConfigError(`读不了 NOWME_ALIPAY_SANDBOX_CONFIG 指向的沙箱配置：${file}`);
+  }
+  const app = data.appIds?.[0];
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+  const appId = text(app?.appId);
+  const appPrivatePkcsKey = text(app?.appPrivatePkcsKey);
+  const alipayPublicKey = text(app?.alipayPublicKey);
+  if (!appId || !appPrivatePkcsKey || !alipayPublicKey) throw new ConfigError('沙箱配置缺少 appIds[0] 的 appId / appPrivatePkcsKey / alipayPublicKey');
+  const partner = text(data.sandboxAccounts?.partner?.userId) ?? text(app?.pid);
+  return { appId, sellerId: partner && /^2088\d{12}$/.test(partner) ? partner : null, appPrivatePkcsKey, alipayPublicKey };
+}
+
+export function loadPaymentConfig(env: Env): PaymentConfig | null {
+  const sandbox = readSandboxFile(env);
+  if (sandbox) {
+    if (!/^\d{8,32}$/.test(sandbox.appId)) throw new ConfigError('沙箱配置里的 appId 不是数字');
+    return { appId: sandbox.appId, env: 'sandbox', gateway: ALIPAY_GATEWAYS.sandbox, sellerId: sandbox.sellerId, packs: parseCreditPacks(nonEmpty(env.NOWME_CREDIT_PACKS) ?? DEFAULT_CREDIT_PACKS) };
+  }
+  const appId = nonEmpty(env.NOWME_ALIPAY_APP_ID);
+  if (appId === undefined) return null;
+  if (!/^\d{8,32}$/.test(appId)) throw new ConfigError('NOWME_ALIPAY_APP_ID 应为支付宝应用的数字 ID');
+  const envName = nonEmpty(env.NOWME_ALIPAY_ENV) ?? 'sandbox';
+  if (envName !== 'sandbox' && envName !== 'production') throw new ConfigError('NOWME_ALIPAY_ENV 只能是 sandbox 或 production');
+  const sellerId = nonEmpty(env.NOWME_ALIPAY_SELLER_ID) ?? null;
+  if (sellerId !== null && !/^2088\d{12}$/.test(sellerId)) throw new ConfigError('NOWME_ALIPAY_SELLER_ID 应为 2088 开头的 16 位数字');
+  return { appId, env: envName, gateway: ALIPAY_GATEWAYS[envName], sellerId, packs: parseCreditPacks(nonEmpty(env.NOWME_CREDIT_PACKS) ?? DEFAULT_CREDIT_PACKS) };
+}
+
+/** 支付宝的两把密钥（contracts 23.1）：只从环境变量读，不进配置对象。 */
+export interface AlipayKeys {
+  /** 应用私钥：只用于给请求签名。 */
+  privateKey: KeyObject;
+  /** 支付宝公钥：只用于验签。 */
+  alipayPublicKey: KeyObject;
+}
+
+function keyBody(raw: string): Buffer {
+  return Buffer.from(raw.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, ''), 'base64');
+}
+
+/**
+ * 读 `NOWME_ALIPAY_PRIVATE_KEY` / `NOWME_ALIPAY_PUBLIC_KEY`。缺失返回 null；有但解析不了时抛 ConfigError（不回显密钥内容）。
+ * 私钥接受 PKCS#8 或 PKCS#1，公钥接受 X.509 SubjectPublicKeyInfo 或 PKCS#1；都可以是 PEM 或去掉首尾行的 base64。
+ */
+export function loadAlipayKeys(env: Env): AlipayKeys | null {
+  const sandbox = readSandboxFile(env);
+  const privateRaw = sandbox?.appPrivatePkcsKey ?? nonEmpty(env.NOWME_ALIPAY_PRIVATE_KEY);
+  const publicRaw = sandbox?.alipayPublicKey ?? nonEmpty(env.NOWME_ALIPAY_PUBLIC_KEY);
+  if (privateRaw === undefined || publicRaw === undefined) return null;
+  const attempt = <T>(tries: (() => T)[], message: string): T => {
+    for (const fn of tries) {
+      try {
+        return fn();
+      } catch {
+        // 换一种格式再试
+      }
+    }
+    throw new ConfigError(message);
+  };
+  const privateDer = keyBody(privateRaw);
+  const publicDer = keyBody(publicRaw);
+  const privateKey = attempt(
+    [() => createPrivateKey({ key: privateDer, format: 'der', type: 'pkcs8' }), () => createPrivateKey({ key: privateDer, format: 'der', type: 'pkcs1' })],
+    'NOWME_ALIPAY_PRIVATE_KEY 不是可用的 RSA 私钥（应为 PKCS#8 或 PKCS#1）',
+  );
+  const alipayPublicKey = attempt(
+    [() => createPublicKey({ key: publicDer, format: 'der', type: 'spki' }), () => createPublicKey({ key: publicDer, format: 'der', type: 'pkcs1' })],
+    'NOWME_ALIPAY_PUBLIC_KEY 不是可用的 RSA 公钥（应为支付宝公钥）',
+  );
+  if (privateKey.asymmetricKeyType !== 'rsa' || alipayPublicKey.asymmetricKeyType !== 'rsa') throw new ConfigError('支付宝密钥必须是 RSA（RSA2）');
+  return { privateKey, alipayPublicKey };
+}
+
 /**
  * 点数与平台 AI 的配置。`NOWME_PLATFORM_PROVIDER` 没设置时平台 AI 关闭。
  * 地址是否为公网 HTTPS 由主站在建立连接时校验（security/model-network.ts），这里只检查取值范围。
@@ -523,6 +677,7 @@ export function loadConfig(env: Env = process.env): NowmeConfig {
     trustProxyHops: parseIntRange(env, 'NOWME_TRUST_PROXY', 0, TRUST_PROXY_HOPS_RANGE),
     mail: loadMailConfig(env),
     billing: loadBillingConfig(env),
+    payments: loadPaymentConfig(env),
     moderation: loadModerationConfig(env),
     contactEmail: loadContactEmail(env),
     dataDir,
@@ -595,6 +750,14 @@ export function checkProductionConfig(config: NowmeConfig, env: Env, role: 'web'
     if (config.billing.platform && nonEmpty(env.NOWME_PLATFORM_API_KEY) === undefined) {
       errors.push('设置了 NOWME_PLATFORM_PROVIDER 但没有 NOWME_PLATFORM_API_KEY：平台 AI 无法调用模型');
     }
+  }
+  if (role === 'web' && config.payments) {
+    try {
+      if (loadAlipayKeys(env) === null) errors.push('设置了 NOWME_ALIPAY_APP_ID 但缺少 NOWME_ALIPAY_PRIVATE_KEY 或 NOWME_ALIPAY_PUBLIC_KEY：无法下单与验签');
+    } catch (error) {
+      errors.push((error as Error).message);
+    }
+    if (config.payments.env === 'sandbox') warnings.push('NOWME_ALIPAY_ENV=sandbox：用的是支付宝沙箱，付款不是真钱；正式收款请设为 production');
   }
   if (role === 'web') {
     if (config.mail.transport === 'file') {

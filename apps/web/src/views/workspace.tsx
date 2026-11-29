@@ -314,7 +314,7 @@ const RouteHelp: FC<{ model: WorkspaceModel; route: CreationRoute; kind?: 'gener
           <strong>点数不够。</strong>用 NOWMe 的 AI {kind === 'generate' ? '生成一版页面' : '修改一次'}要 {gap.price} 点，你现在能用 {gap.available} 点。
         </p>
         <p class="muted">
-          可以用兑换码补充点数，或者请组织者给这面墙充一点额度（组织者为大家买单）。也可以展开下面的“更多方式”，用自己的模型 Key 或你自己电脑上的 AI 助手，不用点数。
+          可以去点数页补充点数（购买或用兑换码），或者请组织者给这面墙充一点额度（组织者为大家买单）。也可以展开下面的“更多方式”，用自己的模型 Key 或你自己电脑上的 AI 助手，不用点数。
         </p>
       </div>
     );
@@ -339,7 +339,7 @@ const RouteHelp: FC<{ model: WorkspaceModel; route: CreationRoute; kind?: 'gener
 const RouteAction: FC<{ route: CreationRoute }> = ({ route }) =>
   route === 'credits' ? (
     <a class="btn btn--primary btn--lg" href="/account/credits">
-      去兑换点数
+      去补充点数
     </a>
   ) : (
     <a class="btn btn--primary btn--lg" href="/account/ai">

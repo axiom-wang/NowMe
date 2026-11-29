@@ -14,7 +14,7 @@ import { AVATAR_REQUEST_MAX_BYTES, AVATAR_ERROR } from '@nowme/contracts';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { dataPaths, HOSTED_UPLOAD_REQUEST_MAX_BYTES, WALL_COVER_ERROR, WALL_COVER_REQUEST_MAX_BYTES, type KitFont } from '@nowme/contracts';
+import { ConfigError, dataPaths, loadAlipayKeys, HOSTED_UPLOAD_REQUEST_MAX_BYTES, WALL_COVER_ERROR, WALL_COVER_REQUEST_MAX_BYTES, type KitFont } from '@nowme/contracts';
 import { loadKitFonts } from '@nowme/kit';
 import { FORM_BODY_MAX_BYTES } from './constants.js';
 import type { AppDeps, AppEnv, AppHono, WebConfig } from './context.js';
@@ -54,6 +54,7 @@ import { asLogger, requestLogging } from './observability/logging.js';
 import { sweepDeletedAccounts } from './services/account-deletion.js';
 import { createJobNotifier, type JobNotifier } from './services/job-notify.js';
 import { createProgressHub, type ProgressSettings } from './services/progress.js';
+import { createAlipayClient, type AlipayClient } from './payments/alipay.js';
 
 export type { AppDeps, AppEnv, WebConfig } from './context.js';
 export { openDatabase, type Database } from './db/index.js';
@@ -77,7 +78,7 @@ export interface CreateWebAppOptions {
   accessLog?: boolean;
   /** 非生产环境假模型测试注入；真实模型始终使用用户账号配置。 */
   model?: ModelClient;
-  /** 只读取 NOWME_AI_ENCRYPTION_KEY、开发本机访问开关与 NOWME_SMTP_URL（发信连接串），不读取模型 Key。 */
+  /** 只读取 NOWME_AI_ENCRYPTION_KEY、开发本机访问开关、NOWME_SMTP_URL（发信连接串）与支付宝的两把密钥，不读取模型 Key。 */
   secretEnv?: Readonly<Record<string, string | undefined>>;
   /** 非生产环境测试注入：把这个客户端当作平台 AI 的模型（需要同时配置 NOWME_PLATFORM_PROVIDER）。 */
   platformModel?: ModelClient;
@@ -100,6 +101,8 @@ export interface CreateWebAppOptions {
   progress?: Partial<ProgressSettings>;
   /** 完成提醒的扫描间隔（毫秒），默认 5 秒；null 表示不自动扫描（测试里手动调用 `notifier.tick()`）。 */
   jobNotifyIntervalMs?: number | null;
+  /** 支付宝网关的 fetch（测试注入模拟网关，contracts 23）。 */
+  alipayFetch?: typeof fetch;
 }
 
 export interface WebApp {
@@ -170,7 +173,8 @@ export function createWebApp(options: CreateWebAppOptions): WebApp {
   const remotePreview = createRemotePreviewService({ dataDir: config.dataDir, db, repos, now, dispatch });
   const ownerEdit = createOwnerEditService({ config, db, repos, now, dispatch });
 
-  const deps: AppDeps = { demo: options.demo ?? null, contentSafety, userModels, platformModel, config, db, repos, now, kitFonts, tickets, submissions, ownerEdit, outbox, rateLimiter: createRateLimiter(now), hosted: null, skillPackage, remotePreview, progress: createProgressHub(now, options.progress), log };
+  const alipay = options.demo ? null : createAlipay(config, options.secretEnv, options.alipayFetch, log);
+  const deps: AppDeps = { demo: options.demo ?? null, contentSafety, userModels, platformModel, alipay, config, db, repos, now, kitFonts, tickets, submissions, ownerEdit, outbox, rateLimiter: createRateLimiter(now), hosted: null, skillPackage, remotePreview, progress: createProgressHub(now, options.progress), log };
   deps.hosted = createHosted(deps, models, dispatch);
   runtime?.worker.start();
   const notifier = createJobNotifier(deps, deps.progress);
@@ -243,6 +247,25 @@ export function createWebApp(options: CreateWebAppOptions): WebApp {
       await outbox.close?.();
     },
   };
+}
+
+/** 支付宝网关（contracts 23.1）：配置了 NOWME_ALIPAY_APP_ID 且两把密钥可用时才有。密钥只从 secretEnv 读。 */
+function createAlipay(config: WebConfig, secretEnv: CreateWebAppOptions['secretEnv'], transport: typeof fetch | undefined, log: (message: string) => void): AlipayClient | null {
+  if (!config.payments) return null;
+  let keys;
+  try {
+    keys = loadAlipayKeys(secretEnv ?? {});
+  } catch (error) {
+    if (config.isProduction || !(error instanceof ConfigError)) throw error;
+    log(`[web] 支付宝购买不可用：${error.message}`);
+    return null;
+  }
+  if (!keys) {
+    if (config.isProduction) throw new ConfigError('设置了 NOWME_ALIPAY_APP_ID 但缺少 NOWME_ALIPAY_PRIVATE_KEY 或 NOWME_ALIPAY_PUBLIC_KEY');
+    log('[web] 支付宝购买不可用：缺少 NOWME_ALIPAY_PRIVATE_KEY 或 NOWME_ALIPAY_PUBLIC_KEY');
+    return null;
+  }
+  return createAlipayClient({ config: config.payments, keys, fetch: transport });
 }
 
 function loadHostedSkillPackage(dir: string | null, log: (message: string) => void): SkillPackage | null {

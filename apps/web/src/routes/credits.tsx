@@ -7,10 +7,12 @@
  * | POST /account/credits/redeem | 登录用户（会话 + CSRF + Origin） | 兑换一个兑换码；按用户限流，防止撞码 |
  * | POST /w/:wallId/admin/credits | 这面墙的组织者 | 把自己的点数转给墙、设置每位成员上限 |
  *
+ * 配置了支付宝（contracts 23）时，点数页另有“买点数”区块与最近订单；下单与订单页在 payments.tsx。
+ *
  * 每个人只能看到自己的余额与流水。组织者在后台只看到墙额度的聚合数字，看不到任何成员用了多少（S5、S10）。
  * 演示模式没有这些页面（演示账号用维护者预置的模型，不涉及点数）。
  */
-import { CREDIT_HISTORY_LIMIT } from '@nowme/contracts';
+import { CREDIT_HISTORY_LIMIT, PAYMENT_ORDER_LIST_LIMIT } from '@nowme/contracts';
 import type { AppDeps, AppHono } from '../context.js';
 import { RATE_RULES } from '../constants.js';
 import { requireForm } from '../security/forms.js';
@@ -20,6 +22,8 @@ import { redeemCode, sponsorWall, userAccount } from '../services/billing.js';
 import { CreditsView, type CreditsNotice } from '../views/credits.js';
 import { renderNotFound } from '../views/errors.js';
 import { renderPage } from '../views/layout.js';
+import { BuyCredits, RecentOrders } from '../views/payments.js';
+import { packsOf, paymentDeps } from '../services/payments.js';
 
 const REDEEM_ERROR_TEXT = {
   invalid: '这个兑换码不对。核对一下再输入（不分大小写，横线可以省略）。',
@@ -27,6 +31,11 @@ const REDEEM_ERROR_TEXT = {
   expired: '这个兑换码已经过期了。可以向发码的人再要一个。',
   limited: '试得有点多了，大约 10 分钟后再试。',
 } as const;
+
+const BUY_ERROR_TEXT: Record<string, string> = {
+  'bad-pack': '没有这个点数包，请重新选一个。',
+  limited: '下单有点频繁，过几分钟再试。',
+};
 
 function wholeNumber(raw: string | undefined): number | null {
   const value = (raw ?? '').trim();
@@ -42,6 +51,14 @@ export function registerCreditsRoutes(app: AppHono, deps: AppDeps): void {
   const render = (c: Parameters<typeof authOf>[0], options: { notice?: CreditsNotice | null; error?: string | null; code?: string; status?: number } = {}) => {
     const auth = authOf(c);
     const account = userAccount(auth.user.id);
+    const payments = paymentDeps(deps);
+    const buyError = BUY_ERROR_TEXT[c.req.query('buy') ?? ''] ?? null;
+    const purchase = payments ? (
+      <>
+        <BuyCredits csrf={auth.session.csrfToken} packs={packsOf(deps)} prices={deps.config.billing.prices} error={buyError} sandbox={deps.config.payments?.env === 'sandbox'} />
+        <RecentOrders orders={deps.repos.payments.listByUser(auth.user.id, PAYMENT_ORDER_LIST_LIMIT)} />
+      </>
+    ) : null;
     return renderPage(c, {
       title: '点数',
       bodyClass: 'page--credits',
@@ -58,6 +75,7 @@ export function registerCreditsRoutes(app: AppHono, deps: AppDeps): void {
           notice={options.notice ?? null}
           error={options.error ?? null}
           code={options.code ?? ''}
+          purchase={purchase}
         />
       ),
     });

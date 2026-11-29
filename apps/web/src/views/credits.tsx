@@ -5,6 +5,7 @@ import type { FC } from 'hono/jsx';
 import type { CreditEntry, CreditReason } from '../db/credits.js';
 import { formatDateTime } from '../format.js';
 import { CsrfField, Notice } from './forms.js';
+import type { Child } from 'hono/jsx';
 
 export type CreditsNotice = { kind: 'redeemed'; credits: number };
 
@@ -22,6 +23,8 @@ export interface CreditsViewProps {
   error: string | null;
   /** 输错时回填的兑换码。 */
   code: string;
+  /** 支付宝买点数与最近订单（contracts 23）；没有配置支付时为 null。 */
+  purchase?: Child;
 }
 
 const REASON_TEXT: Record<CreditReason, string> = {
@@ -35,6 +38,9 @@ const REASON_TEXT: Record<CreditReason, string> = {
   job: '用 AI 做页面',
   job_refund: '这次没做成，点数退回',
   account_deleted: '注销账号，余额作废',
+  purchase: '支付宝购买',
+  purchase_refund: '退款扣回',
+  purchase_refund_revert: '退款没成功，点数还回',
 };
 
 function describe(entry: CreditEntry, wallName: CreditsViewProps['wallName']): string {
@@ -46,7 +52,7 @@ function describe(entry: CreditEntry, wallName: CreditsViewProps['wallName']): s
   return text;
 }
 
-export const CreditsView: FC<CreditsViewProps> = ({ csrf, balance, entries, prices, platformAvailable, ownModel, wallName, notice, error, code }) => (
+export const CreditsView: FC<CreditsViewProps> = ({ csrf, balance, entries, prices, platformAvailable, ownModel, wallName, notice, error, code, purchase }) => (
   <div class="container container--form stack credits">
     <h1 class="display form-title">点数</h1>
     {notice ? <Notice tone="success">兑换成功，{notice.credits} 点已到账。</Notice> : null}
@@ -65,6 +71,8 @@ export const CreditsView: FC<CreditsViewProps> = ({ csrf, balance, entries, pric
       {ownModel ? <Notice tone="info">你在 AI 设置里填了自己的模型 Key，做页面时用它，不扣点数。</Notice> : null}
       {!platformAvailable && !ownModel ? <Notice tone="warning">NOWMe 的 AI 暂时没有开放，点数现在用不上。想马上做页面的话，可以先在 AI 设置里填你自己的模型 Key。</Notice> : null}
     </section>
+
+    {purchase ?? null}
 
     <section class="card stack" aria-labelledby="redeem-heading">
       <h2 id="redeem-heading">用兑换码补充</h2>

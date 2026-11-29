@@ -34,6 +34,8 @@ catalog:
   qrcode: ^1.5.4
   sharp: ^0.35.5
   "@types/qrcode": ^1.5.6
+  # @nowme/web（contracts 23）：官方支付宝 SDK，只在测试里交叉核对自写的签名 / 验签（运行时不依赖它）
+  alipay-sdk: ^4.14.0
   # @nowme/web：登录验证码邮件（SMTP，contracts 10.2）
   nodemailer: ^9.1.1
   "@types/nodemailer": ^8.0.2

@@ -34,7 +34,8 @@
     "backup": "tsx --conditions=source --disable-warning=ExperimentalWarning src/ops/backup-cli.ts backup",
     "restore": "tsx --conditions=source --disable-warning=ExperimentalWarning src/ops/backup-cli.ts restore",
     "credits": "tsx --conditions=source --disable-warning=ExperimentalWarning scripts/credits.ts",
-    "moderation": "tsx --conditions=source --disable-warning=ExperimentalWarning scripts/moderation.ts"
+    "moderation": "tsx --conditions=source --disable-warning=ExperimentalWarning scripts/moderation.ts",
+    "payments": "tsx --conditions=source --disable-warning=ExperimentalWarning scripts/payments.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "catalog:",
@@ -55,6 +56,7 @@
     "@types/node": "catalog:",
     "@types/nodemailer": "catalog:",
     "@types/qrcode": "catalog:",
+    "alipay-sdk": "catalog:",
     "parse5": "catalog:",
     "playwright": "catalog:",
     "tsx": "catalog:",

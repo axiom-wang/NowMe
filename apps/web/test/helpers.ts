@@ -191,6 +191,8 @@ export interface TestWebOptions {
   accessLogEnabled?: boolean;
   /** 实时进度的连接限制与时间参数（contracts 18）。 */
   progress?: Partial<import('../src/services/progress.js').ProgressSettings>;
+  /** 支付宝网关的模拟（contracts 23）。 */
+  alipayFetch?: typeof fetch;
 }
 
 export function createTestWeb(options: TestWebOptions = {}): TestWeb {
@@ -222,6 +224,7 @@ export function createTestWeb(options: TestWebOptions = {}): TestWeb {
     remoteRenderer: options.remoteRenderer ?? createStaticRemoteRenderer(),
     skillPackageDir: options.skillPackageDir === undefined ? defaultTestSkillPackageDir() : options.skillPackageDir,
     progress: options.progress,
+    alipayFetch: options.alipayFetch,
     // 完成提醒由测试手动 `web.notifier.tick()`，不在后台定时扫描（避免往发件箱里多塞邮件）
     jobNotifyIntervalMs: null,
   });

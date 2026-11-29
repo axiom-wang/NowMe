@@ -28,6 +28,7 @@
 - `NOWME_AI_ENCRYPTION_KEY`（主站）：64 位十六进制，`openssl rand -hex 32`；
 - `NOWME_MAIL_TRANSPORT=smtp` 与 `NOWME_SMTP_URL`、`NOWME_MAIL_FROM`；
 - 设置了 `NOWME_PLATFORM_PROVIDER` 就必须有 `NOWME_PLATFORM_API_KEY`；
+- 设置了 `NOWME_ALIPAY_APP_ID`（支付宝买点数，contracts 23）就必须有 `NOWME_ALIPAY_PRIVATE_KEY`（应用私钥）与 `NOWME_ALIPAY_PUBLIC_KEY`（支付宝公钥），且都能解析；env 文件里写成**一行** base64（去掉 `-----BEGIN…-----` 首尾行与换行），不要写多行 PEM。`NOWME_ALIPAY_ENV=sandbox` 时启动会提醒“不是真钱”。异步通知地址 `<NOWME_WEB_ORIGIN>/pay/alipay/notify` 必须能从公网用 https 访问；漏掉的通知可以用 `pnpm --filter @nowme/web payments sync` 补对账；
 - 建议：`NOWME_TICKET_SECRET`（本编排下必填）、页面托管使用单独注册的域名、`NOWME_TRUST_PROXY` 与代理层数一致。
 
 `NOWME_AI_ENCRYPTION_KEY` 和 `NOWME_TICKET_SECRET` 要保存在密码管理器 / 密钥服务里，**不在数据备份中**。丢失 `NOWME_AI_ENCRYPTION_KEY` 后，用户保存的模型 Key 无法解密（用户需重新填写）。
