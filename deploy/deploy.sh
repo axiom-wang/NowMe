@@ -23,6 +23,11 @@ done
 for name in NOWME_SMTP_URL NOWME_MAIL_FROM; do
   grep -Eq "^$name=.+" deploy/prod.env || { echo "deploy/prod.env 里的 $name 还没填：正式环境没有它发不出登录验证码，会拒绝启动" >&2; exit 1; }
 done
+if grep -Eq "^NOWME_ALIPAY_APP_ID=.+" deploy/prod.env; then
+  for name in NOWME_ALIPAY_PRIVATE_KEY NOWME_ALIPAY_PUBLIC_KEY; do
+    grep -Eq "^$name=.+" deploy/prod.env || { echo "deploy/prod.env 设置了 NOWME_ALIPAY_APP_ID，但 $name 还没填：正式环境会拒绝启动" >&2; exit 1; }
+  done
+fi
 
 echo "==> 同步代码到 $HOST:$DIR"
 "${SSH[@]}" "sudo mkdir -p $DIR && sudo chown \$(id -u):\$(id -g) $DIR"
